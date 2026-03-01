@@ -1,9 +1,9 @@
 import { ChildProcess, fork } from 'child_process';
-import { AddressInfo, createServer } from 'net';
 import { Worker } from 'worker_threads';
 import { ChildCommand, ParentCommand } from '../enums';
 import { SandboxedOptions } from '../interfaces';
 import { EventEmitter } from 'events';
+import { convertExecArgv } from '../utils/child-args';
 
 /**
  * @see https://nodejs.org/api/process.html#process_exit_codes
@@ -76,7 +76,10 @@ export class Child extends EventEmitter {
   }
 
   async init(): Promise<void> {
-    const execArgv = await convertExecArgv(process.execArgv);
+    const execArgv = await convertExecArgv(
+      process.execArgv,
+      this.opts.useWorkerThreads,
+    );
 
     let parent: ChildProcess | Worker;
 
@@ -224,30 +227,3 @@ function onExitOnce(child: ChildProcess | Worker): Promise<void> {
     child.once('exit', () => resolve());
   });
 }
-
-const getFreePort = async () => {
-  return new Promise(resolve => {
-    const server = createServer();
-    server.listen(0, () => {
-      const { port } = server.address() as AddressInfo;
-      server.close(() => resolve(port));
-    });
-  });
-};
-
-export const convertExecArgv = async (
-  execArgv: string[],
-): Promise<string[]> => {
-  const resultArgs: string[] = [];
-
-  for (const arg of execArgv) {
-    const argName = arg.split('=')[0];
-
-    if (argName === '--inspect' || argName === '--inspect-brk') {
-      const port = await getFreePort();
-      resultArgs.push(`${argName}=${port}`);
-    }
-  }
-
-  return resultArgs;
-};
